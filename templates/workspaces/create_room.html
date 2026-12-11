@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}ساخت اتاق | هم‌کدنویسی{% endblock %}
+{% block content %}
+<section class="form-card">
+  <a class="back-link" href="{% url 'dashboard' %}">← بازگشت به داشبورد</a>
+  <div class="eyebrow">NEW WORKSPACE</div><h1>ساخت اتاق کدنویسی</h1>
+  <p class="muted">پس از ساخت اتاق، لینک آن را با هم‌تیمی خود به اشتراک بگذارید.</p>
+  <form method="post">{% csrf_token %}
+    <label for="{{ form.name.id_for_label }}">نام اتاق</label>{{ form.name }}
+    <label class="check-row">{{ form.is_private }} <span>اتاق خصوصی (فقط اعضای اضافه‌شده)</span></label>
+    <button class="button primary full" type="submit">ایجاد اتاق</button>
+  </form>
+</section>
+{% endblock %}

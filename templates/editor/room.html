@@ -1,0 +1,55 @@
+{% load static %}
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>اتاق {{ room_name }} | ویرایشگر مشارکتی</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <link rel="stylesheet" href="{% static 'vendor/collab.bundle.css' %}">
+</head>
+<body class="editor-page">
+  <header class="topbar">
+    <a class="brand" href="/">⌘ <span>LocalCollab</span></a>
+    <div class="room-meta"><span class="live-dot"></span><span>اتاق:</span><strong>{{ room_name }}</strong></div>
+    <div class="connection" id="connection-status">در حال اتصال…</div>
+  </header>
+  <main class="workspace">
+    <section class="editor-heading">
+      <div><p class="eyebrow">SHARED WORKSPACE</p><h1>{{ room_name }}</h1></div>
+      <label class="language-control" for="language-select">
+        <span>زبان:</span>
+        <select id="language-select" aria-label="انتخاب زبان برنامه‌نویسی">
+          <option value="javascript">JavaScript</option>
+          <option value="python">Python</option>
+          <option value="typescript">TypeScript</option>
+          <option value="html">HTML</option>
+          <option value="css">CSS</option>
+          <option value="java">Java</option>
+          <option value="cpp">C++</option>
+          <option value="csharp">C#</option>
+          <option value="go">Go</option>
+          <option value="rust">Rust</option>
+          <option value="php">PHP</option>
+          <option value="ruby">Ruby</option>
+          <option value="sql">SQL</option>
+          <option value="shell">Shell</option>
+          <option value="yaml">YAML</option>
+          <option value="markdown">Markdown</option>
+          <option value="xml">XML</option>
+        </select>
+      </label>
+    </section>
+    <div id="editor" class="editor-surface" dir="ltr"></div>
+    <div class="statusbar"><span id="sync-status">آماده‌سازی ویرایشگر…</span><span>Yjs CRDT · Monaco Editor</span></div>
+  </main>
+  <script>
+    window.COLLAB_CONFIG = {
+      roomName: "{{ room_name|escapejs }}",
+      websocketPath: "/ws/room/{{ room_name|escapejs }}/",
+      monacoBase: "{% static 'vendor/monaco/vs' %}",
+      collabBundle: "{% static 'vendor/collab.bundle.js' %}"
+    };
+  </script>
+  <script type="module" src="{% static 'js/editor.js' %}"></script>
+</body>
+</html>

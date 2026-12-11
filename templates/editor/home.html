@@ -1,0 +1,25 @@
+{% load static %}
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ویرایشگر مشارکتی محلی</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body class="home-page">
+  <main class="join-card">
+    <div class="brand-mark">⌘</div>
+    <p class="eyebrow">LOCAL COLLABORATION</p>
+    <h1>ویرایشگر کد همزمان</h1>
+    <p class="muted">یک اتاق بسازید یا نام اتاق مشترک را وارد کنید تا با دیگران همزمان کدنویسی کنید.</p>
+    {% if error %}<p class="error">{{ error }}</p>{% endif %}
+    <form method="post">
+      {% csrf_token %}
+      <label for="room_name">نام اتاق</label>
+      <input id="room_name" name="room_name" maxlength="100" placeholder="مثلاً project-alpha" required>
+      <button type="submit">ورود به اتاق <span>←</span></button>
+    </form>
+    <p class="hint">برای همکاری، همه افراد باید دقیقاً نام اتاق یکسانی وارد کنند.</p>
+  </main>
+</body>
+</html>

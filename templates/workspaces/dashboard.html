@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}داشبورد | هم‌کدنویسی{% endblock %}
+{% block content %}
+<section class="hero">
+  <div><div class="eyebrow">YOUR WORKSPACE</div><h1>فضای کدنویسی شما</h1><p class="muted">اتاق بسازید یا با لینک دعوت، وارد اتاق هم‌تیمی خود شوید.</p></div>
+  <a class="button primary" href="{% url 'create_room' %}">＋ ساخت اتاق جدید</a>
+</section>
+<section class="form-card join-room-card">
+  <h2>ورود به اتاق دوستت</h2>
+  <p class="muted">لینک اتاقی را که برایت فرستاده‌اند وارد کن.</p>
+  <form method="post" action="{% url 'join_by_link' %}" class="join-room-form">{% csrf_token %}
+    <input type="text" name="room_link" placeholder="لینک دعوت یا شناسه اتاق" required>
+    <button class="button secondary" type="submit">بررسی و ورود به اتاق</button>
+  </form>
+</section>
+<section class="form-card" id="pending-room-requests" hidden>
+  <h2>وضعیت درخواست‌های ورود</h2>
+  <ul id="pending-room-request-list" class="member-list"></ul>
+  <p class="muted tiny">پس از تأیید مدیر، به‌صورت خودکار وارد اتاق می‌شوید.</p>
+</section>
+<section class="section-head"><h2>اتاق‌های من</h2><span class="muted">{{ rooms|length }} اتاق</span></section>
+<div class="room-grid">
+  {% for room in rooms %}
+  <article class="room-card-wrap">
+    <a class="room-card" href="{% url 'editor' room.id %}">
+      <div class="room-icon">⌘</div><div class="room-card-main"><h3>{{ room.name }}</h3><p class="muted">{% if room.owner_id == user.id %}ساخته‌شده توسط شما{% else %}عضو اتاق{% endif %}</p><small>{{ room.created_at|date:"Y/m/d - H:i" }}{% if room.is_private %} · خصوصی{% else %} · عمومی{% endif %}</small></div><span class="card-arrow">←</span>
+    </a>
+    <div class="room-card-actions"><button type="button" class="button secondary small copy-room-link" data-link="{% url 'editor' room.id %}">کپی لینک دعوت</button>
+      {% if room.owner_id == user.id %}<form method="post" action="{% url 'delete_room' room.id %}" onsubmit="return confirm('اتاق و تمام فایل‌ها و اطلاعات آن حذف شود؟')">{% csrf_token %}<button class="button danger small" type="submit">حذف اتاق</button></form>{% endif %}
+    </div>
+  </article>
+  {% empty %}
+  <div class="empty-state"><div class="empty-icon">⌘</div><h3>هنوز اتاقی ندارید</h3><p class="muted">اولین اتاق کدنویسی مشترک خود را ایجاد کنید یا با لینک دعوت وارد اتاق شوید.</p><a class="button secondary" href="{% url 'create_room' %}">ساخت اتاق</a></div>
+  {% endfor %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.querySelectorAll('.copy-room-link').forEach(button => button.addEventListener('click', async () => {
+  const url = new URL(button.dataset.link, window.location.origin).href;
+  try { await navigator.clipboard.writeText(url); button.textContent = 'کپی شد ✓'; }
+  catch { window.prompt('لینک دعوت را کپی کنید:', url); }
+}));
+</script>
+<script>
+(async function watchRoomApprovals(){
+  const panel=document.getElementById("pending-room-requests");
+  const list=document.getElementById("pending-room-request-list");
+  let entering=false;
+  async function poll(){
+    if(entering)return;
+    try{
+      const response=await fetch("{% url 'my_access_requests' %}",{cache:"no-store"});
+      if(!response.ok)return;
+      const data=await response.json();
+      const pending=(data.requests||[]).filter(item=>item.status==="pending");
+      if(pending.length){panel.hidden=false;list.replaceChildren();
+        pending.forEach(item=>{const li=document.createElement("li");li.textContent=item.room_name+" — در انتظار تأیید مدیر";list.append(li);});
+      }else if(!list.children.length){panel.hidden=true;}
+      const approved=(data.requests||[]).find(item=>item.status==="approved");
+      if(approved){
+        entering=true;
+        const li=document.createElement("li");li.textContent="درخواست تأیید شد؛ در حال ورود به اتاق…";list.replaceChildren(li);panel.hidden=false;
+        window.location.assign(approved.url);
+      }
+    }catch(error){console.warn("Approval status polling failed",error);}
+  }
+  await poll();
+  setInterval(poll,2000);
+})();
+</script>
+{% endblock %}

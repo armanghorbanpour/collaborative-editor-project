@@ -1,0 +1,15 @@
+راهنمای سریع ویندوز
+
+1) PostgreSQL را نصب کنید و در pgAdmin یا psql دیتابیس collaborative_editor را بسازید.
+2) .env.example را کپی و نام آن را .env بگذارید؛ رمز دیتابیس را وارد کنید.
+3) در PowerShell داخل پوشه پروژه:
+   py -m venv .venv
+   .venv\Scripts\Activate.ps1
+   pip install -r requirements.txt
+   py manage.py makemigrations workspaces
+   py manage.py migrate
+   daphne -b 127.0.0.1 -p 8000 config.asgi:application
+4) آدرس http://127.0.0.1:8000 را باز کنید.
+5) برای تست دو کاربر، از دو مرورگر یا یک پنجره عادی و یک Incognito استفاده کنید.
+
+توجه: نصب اولیه پکیج‌های Python نیازمند اینترنت یا فایل‌های wheel آفلاین است. پس از نصب، CSS و JavaScript پروژه از فایل‌های محلی بارگذاری می‌شوند.
