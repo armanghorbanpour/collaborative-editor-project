@@ -10,6 +10,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.text import slugify
 from django.views.decorators.http import require_POST
 from .forms import RoomForm
+from execution.locks import get_active_room_run
 from .models import Room, RoomMember, ProjectFile, RoomAccessRequest, RoomBan
 
 @login_required
@@ -26,11 +27,11 @@ def join_by_link(request):
         try:
             room_id = uuid.UUID(candidate)
         except (ValueError, AttributeError):
-            messages.error(request, "لینک یا شناسه اتاق معتبر نیست.")
+            messages.error(request, "The room link or ID is invalid.")
             return redirect("dashboard")
         room = get_object_or_404(Room, pk=room_id)
         if RoomBan.objects.filter(room=room, user=request.user).exists():
-            messages.error(request, "دسترسی شما به این اتاق مسدود شده است.")
+            messages.error(request, "You are blocked from accessing this room.")
             return redirect("dashboard")
         if RoomMember.objects.filter(room=room, user=request.user).exists():
             return redirect("editor", room_id=room.id)
@@ -41,7 +42,7 @@ def join_by_link(request):
         if req.status == RoomAccessRequest.REJECTED:
             req.status = RoomAccessRequest.PENDING
             req.save(update_fields=["status", "updated_at"])
-        messages.success(request, "درخواست ورود برای صاحب اتاق ارسال شد. پس از تأیید می‌توانید وارد شوید.")
+        messages.success(request, "Your access request has been sent to the room owner. You can join after approval.")
         return redirect("dashboard")
     return redirect("dashboard")
 
@@ -59,7 +60,7 @@ def create_room(request):
         room.save()
         RoomMember.objects.get_or_create(room=room, user=request.user)
         ProjectFile.objects.get_or_create(room=room, path="main.js")
-        messages.success(request, "اتاق ساخته شد.")
+        messages.success(request, "Room created successfully.")
         return redirect("editor", room_id=room.id)
     return render(request, "workspaces/create_room.html", {"form": form})
 
@@ -67,10 +68,10 @@ def create_room(request):
 def join_room(request, room_id):
     room = get_object_or_404(Room, pk=room_id)
     if RoomBan.objects.filter(room=room, user=request.user).exists():
-        raise Http404("دسترسی شما به این اتاق مسدود شده است.")
+        raise Http404("You are blocked from accessing this room.")
     if not RoomMember.objects.filter(room=room, user=request.user).exists():
         RoomAccessRequest.objects.get_or_create(room=room, user=request.user)
-        messages.info(request, "درخواست ورود برای صاحب اتاق ارسال شد.")
+        messages.info(request, "Your access request has been sent to the room owner.")
         return redirect("dashboard")
     RoomMember.objects.get_or_create(room=room, user=request.user)
     return redirect("editor", room_id=room.id)
@@ -81,9 +82,9 @@ def editor(request, room_id):
     membership = RoomMember.objects.filter(room=room, user=request.user).exists()
     if not membership:
         if RoomBan.objects.filter(room=room, user=request.user).exists():
-            raise Http404("دسترسی شما به این اتاق مسدود شده است.")
+            raise Http404("You are blocked from accessing this room.")
         RoomAccessRequest.objects.get_or_create(room=room, user=request.user)
-        messages.info(request, "برای ورود به این اتاق باید درخواست شما تأیید شود.")
+        messages.info(request, "Your request must be approved before you can enter this room.")
         return redirect("dashboard")
     # The requester has now entered successfully; consume the approval so a later
     # dashboard visit does not redirect them into this room again.
@@ -107,7 +108,7 @@ def create_file(request, room_id):
         raise Http404()
     path = (request.POST.get("path") or "").strip().replace("\\", "/")
     if not path or path.startswith("/") or ".." in path.split("/") or len(path) > 300:
-        return JsonResponse({"error": "مسیر فایل معتبر نیست."}, status=400)
+        return JsonResponse({"error": "The file path is invalid."}, status=400)
     obj, created = ProjectFile.objects.get_or_create(room=room, path=path)
     return JsonResponse({"id": obj.id, "path": obj.path, "content": obj.content, "created": created})
 
@@ -116,10 +117,10 @@ def create_file(request, room_id):
 def delete_file(request, room_id, file_id):
     room = get_object_or_404(Room, pk=room_id)
     if room.owner_id != request.user.id:
-        return JsonResponse({"error": "فقط سازنده اتاق می‌تواند فایل را حذف کند."}, status=403)
+        return JsonResponse({"error": "Only the room owner can delete files."}, status=403)
     obj = get_object_or_404(ProjectFile, room=room, id=file_id)
     if room.files.count() <= 1:
-        return JsonResponse({"error": "حداقل یک فایل باید باقی بماند."}, status=400)
+        return JsonResponse({"error": "At least one file must remain in the room."}, status=400)
     obj.delete()
     return JsonResponse({"ok": True})
 
@@ -128,7 +129,7 @@ def delete_file(request, room_id, file_id):
 def delete_room(request, room_id):
     room = get_object_or_404(Room, pk=room_id, owner=request.user)
     room.delete()
-    messages.success(request, "اتاق و تمام اطلاعات مرتبط با آن حذف شد.")
+    messages.success(request, "The room and all related data have been deleted.")
     return redirect("dashboard")
 
 @login_required
@@ -142,11 +143,11 @@ def review_access_request(request, room_id, request_id):
         access_request.save(update_fields=["status", "updated_at"])
         RoomMember.objects.get_or_create(room=room, user=access_request.user)
         RoomBan.objects.filter(room=room, user=access_request.user).delete()
-        messages.success(request, f"درخواست {access_request.user.username} تأیید شد.")
+        messages.success(request, f"The request from {access_request.user.username} was approved.")
     elif decision == "reject":
         access_request.status = RoomAccessRequest.REJECTED
         access_request.save(update_fields=["status", "updated_at"])
-        messages.info(request, "درخواست ورود رد شد.")
+        messages.info(request, "The access request was rejected.")
     return redirect("editor", room_id=room.id)
 
 @login_required
@@ -154,7 +155,7 @@ def review_access_request(request, room_id, request_id):
 def remove_member(request, room_id, user_id):
     room = get_object_or_404(Room, pk=room_id, owner=request.user)
     if user_id == request.user.id:
-        return JsonResponse({"error": "صاحب اتاق را نمی‌توان از اتاق خارج کرد."}, status=400)
+        return JsonResponse({"error": "The room owner cannot be removed."}, status=400)
     RoomMember.objects.filter(room=room, user_id=user_id).delete()
     # Immediately close every active WebSocket belonging to this user in this room.
     channel_layer = get_channel_layer()
@@ -173,7 +174,7 @@ def room_info(request, room_id):
     if not RoomMember.objects.filter(room=room, user=request.user).exists():
         raise Http404()
     members = list(room.members.select_related("user").values("user_id", "user__username"))
-    data = {"name": room.name, "members": members, "owner": room.owner.username if room.owner else None}
+    data = {"name": room.name, "members": members, "owner": room.owner.username if room.owner else None, "active_run": get_active_room_run(room.id)}
     if room.owner_id == request.user.id:
         data["pending_requests"] = list(room.access_requests.filter(status=RoomAccessRequest.PENDING).values("id", "user__username"))
         data["banned_users"] = list(room.bans.select_related("user").values("user_id", "user__username"))
@@ -190,9 +191,9 @@ def rename_file(request, room_id, file_id):
     obj = get_object_or_404(ProjectFile, room=room, id=file_id)
     path = (request.POST.get("path") or "").strip().replace("\\", "/")
     if not path or path.startswith("/") or ".." in path.split("/") or len(path) > 300:
-        return JsonResponse({"error": "نام فایل معتبر نیست."}, status=400)
+        return JsonResponse({"error": "The file name is invalid."}, status=400)
     if ProjectFile.objects.filter(room=room, path=path).exclude(pk=obj.pk).exists():
-        return JsonResponse({"error": "فایلی با این نام وجود دارد."}, status=409)
+        return JsonResponse({"error": "A file with this name already exists."}, status=409)
     obj.path = path
     obj.save(update_fields=["path", "updated_at"])
     return JsonResponse({"id": obj.id, "path": obj.path})

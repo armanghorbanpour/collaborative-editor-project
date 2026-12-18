@@ -6,6 +6,60 @@ const fileList = document.getElementById("project-file-list");
 const csrfToken = document.querySelector('#csrf-form [name=csrfmiddlewaretoken]')?.value || "";
 const languageSelect = document.getElementById("language-select");
 
+
+const runButton = document.getElementById("run-code-button");
+const stdinInput = document.getElementById("stdin-input");
+const executionStatusEl = document.getElementById("execution-status");
+const executionOwnerEl = document.getElementById("execution-owner");
+const executionOutputEl = document.getElementById("execution-output");
+const executionMetaEl = document.getElementById("execution-meta");
+const runnableLanguages = new Set([
+  "javascript", "python", "typescript", "java", "cpp", "csharp",
+  "go", "rust", "php", "ruby", "sql", "shell"
+]);
+let refreshRunAvailability = () => {};
+
+function applyExecutionStatus(run) {
+  window.__activeRoomRun = run || null;
+  if (run?.status === "running") {
+    executionStatusEl.textContent = `Running · ${run.file || "active file"}`;
+    executionStatusEl.className = "execution-status running";
+    executionOwnerEl.textContent = run.executed_by ? `Started by ${run.executed_by}` : "";
+  } else {
+    executionStatusEl.textContent = "Ready to run";
+    executionStatusEl.className = "execution-status";
+    executionOwnerEl.textContent = "";
+  }
+  refreshRunAvailability();
+}
+
+function renderExecutionResult(event) {
+  const result = event.result || {};
+  const stdout = typeof result.output === "string" ? result.output : "";
+  const stderr = typeof result.error === "string" ? result.error : "";
+  const combined = [stdout, stderr].filter(Boolean).join(stdout && stderr ? "\n" : "");
+  executionOutputEl.textContent = combined || (result.status === "success" ? "(No output)" : "Execution returned no output.");
+  executionOutputEl.classList.toggle("has-error", Boolean(stderr) || result.status === "error");
+  const details = [];
+  if (result.exit_code !== undefined && result.exit_code !== null) details.push(`Exit code: ${result.exit_code}`);
+  if (result.time !== undefined && result.time !== null) details.push(`Time: ${result.time}s`);
+  if (result.memory !== undefined && result.memory !== null) details.push(`Memory: ${result.memory} KB`);
+  if (event.executed_by) details.push(`Run by: ${event.executed_by}`);
+  executionMetaEl.textContent = details.join(" · ");
+}
+
+function handleRoomEvent(event) {
+  if (!event || typeof event !== "object") return;
+  if (event.type === "execution_status") {
+    applyExecutionStatus(event.status === "running" ? event : null);
+  } else if (event.type === "execution_result") {
+    renderExecutionResult(event);
+  }
+}
+
+window.applyExecutionStatus = applyExecutionStatus;
+window.addEventListener("collab-room-event", event => handleRoomEvent(event.detail));
+
 function setConnection(state, label) {
   connectionEl.className = `connection ${state}`;
   connectionEl.textContent = label;
@@ -33,6 +87,72 @@ async function start() {
     requestAnimationFrame(() => monacoEditor.layout());
     let active = null;
     let switchToken = 0;
+
+    refreshRunAvailability = () => {
+      const supported = runnableLanguages.has(languageSelect.value);
+      const roomBusy = Boolean(window.__activeRoomRun);
+      runButton.disabled = !active || !supported || roomBusy;
+      if (!roomBusy && !supported) {
+        executionStatusEl.textContent = "Not supported by the active provider";
+        executionStatusEl.className = "execution-status error";
+      } else if (!roomBusy) {
+        executionStatusEl.textContent = "Ready to run";
+        executionStatusEl.className = "execution-status";
+      }
+      runButton.title = !supported
+        ? "The selected language is not supported by the active execution provider."
+        : roomBusy
+          ? "A code execution is already running in this room."
+          : "Run the active file";
+    };
+
+    runButton?.addEventListener("click", async () => {
+      if (!active || runButton.disabled) return;
+      const payload = {
+        code: active.text.toString(),
+        language: languageSelect.value,
+        input: stdinInput.value,
+        file_id: active.file.id
+      };
+      applyExecutionStatus({
+        status: "running",
+        file: active.file.path,
+        executed_by: "A room member"
+      });
+      executionOutputEl.textContent = "Execution in progress...";
+      executionOutputEl.classList.remove("has-error");
+      executionMetaEl.textContent = "";
+      try {
+        const response = await fetch(cfg.urls.runCode, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRFToken": csrfToken
+          },
+          body: JSON.stringify(payload)
+        });
+        const data = await response.json().catch(() => null);
+        if (!data) {
+          executionOutputEl.textContent = "The server returned an unexpected response. Check your session and try again.";
+          executionOutputEl.classList.add("has-error");
+          applyExecutionStatus(null);
+          return;
+        }
+        if (response.status === 409) {
+          applyExecutionStatus(data.active_run || null);
+          if (data.error) executionStatusEl.textContent = data.error;
+          return;
+        }
+        if (!response.ok && response.status !== 502) {
+          executionOutputEl.textContent = data.error || "The execution request failed.";
+          executionOutputEl.classList.add("has-error");
+          applyExecutionStatus(null);
+        }
+      } catch (error) {
+        executionStatusEl.textContent = "Connection interrupted; waiting for the room result...";
+        executionStatusEl.className = "execution-status running";
+      }
+    });
 
     async function openFile(file) {
       const token = ++switchToken;
@@ -85,23 +205,32 @@ async function start() {
         socket.binaryType = "arraybuffer";
         socket.onopen = () => {
           if (active !== state) return;
-          setConnection("connected", "متصل");
-          syncEl.textContent = `در حال ویرایش ${file.path}`;
+          setConnection("connected", "Connected");
+          syncEl.textContent = `Editing ${file.path}`;
           socket.send(Y.encodeStateAsUpdate(doc));
         };
         socket.onmessage = event => {
-          if (typeof event.data !== "string") Y.applyUpdate(doc, new Uint8Array(event.data), socket);
+          if (typeof event.data !== "string") {
+            Y.applyUpdate(doc, new Uint8Array(event.data), socket);
+            return;
+          }
+          try {
+            const payload = JSON.parse(event.data);
+            window.dispatchEvent(new CustomEvent("collab-room-event", {detail: payload}));
+          } catch (error) {
+            console.warn("Ignored an invalid room event", error);
+          }
         };
         socket.onerror = () => socket.close();
         socket.onclose = event => {
           if (active !== state || state.stopped) return;
           if (event.code === 4403) {
             state.stopped = true;
-            setConnection("disconnected", "دسترسی شما به این اتاق لغو شد");
-            syncEl.textContent = "مدیر اتاق دسترسی شما را لغو کرده است.";
+            setConnection("disconnected", "Your access to this room has been revoked.");
+            syncEl.textContent = "The room owner revoked your access.";
             return;
           }
-          setConnection("disconnected", "ارتباط قطع شد؛ تلاش مجدد…");
+          setConnection("disconnected", "Connection lost; reconnecting…");
           state.reconnectTimer = setTimeout(connect, 1200);
         };
       }
@@ -115,9 +244,11 @@ async function start() {
         const lang = languageSelect.value;
         settings.set("language", lang);
         monaco.editor.setModelLanguage(model, lang);
+        refreshRunAvailability();
       };
       document.querySelectorAll(".project-file-item").forEach(el => el.classList.toggle("active", Number(el.dataset.fileId) === Number(file.id)));
-      syncEl.textContent = `فایل ${file.path} انتخاب شد`;
+      syncEl.textContent = `Selected ${file.path}`;
+      refreshRunAvailability();
     }
 
     function languageForPath(path) {
@@ -137,11 +268,11 @@ async function start() {
       if (rename) renameFile(rename);
     });
     async function deleteFile(button) {
-      if (!confirm("این فایل حذف شود؟")) return;
+      if (!confirm("Delete this file?")) return;
       const id = button.dataset.fileId;
       const response = await fetch(fileUrl(cfg.urls.deleteFileTemplate,id), {method:"POST",headers:{"X-CSRFToken":csrfToken},body:new URLSearchParams({csrfmiddlewaretoken:csrfToken})});
       const data = await response.json();
-      if (!response.ok) return alert(data.error || "خطا در حذف فایل");
+      if (!response.ok) return alert(data.error || "Could not delete the file.");
       const index = files.findIndex(f=>Number(f.id)===Number(id));
       files.splice(index,1);
       button.closest("li").remove();
@@ -150,18 +281,18 @@ async function start() {
     async function renameFile(button) {
       const item = button.closest("li");
       const file = files.find(f=>Number(f.id)===Number(item.dataset.fileId));
-      const path = prompt("نام جدید فایل:",file.path);
+      const path = prompt("New file name:",file.path);
       if (!path || path===file.path) return;
       const response=await fetch(fileUrl(cfg.urls.renameFileTemplate,file.id),{method:"POST",headers:{"X-CSRFToken":csrfToken},body:new URLSearchParams({path,csrfmiddlewaretoken:csrfToken})});
-      const data=await response.json(); if(!response.ok)return alert(data.error||"خطا");
+      const data=await response.json(); if(!response.ok)return alert(data.error||"The request failed.");
       file.path=data.path; item.querySelector(".file-name").textContent=data.path;
-      if(active?.file.id===file.id) syncEl.textContent=`در حال ویرایش ${file.path}`;
+      if(active?.file.id===file.id) syncEl.textContent=`Editing ${file.path}`;
     }
     document.getElementById("new-file-form")?.addEventListener("submit",async e=>{
       e.preventDefault(); const form=e.currentTarget;
       const response=await fetch(cfg.urls.createFile,{method:"POST",headers:{"X-CSRFToken":csrfToken},body:new URLSearchParams({path:form.path.value,csrfmiddlewaretoken:csrfToken})});
-      const data=await response.json(); if(!response.ok)return alert(data.error||"خطا در ساخت فایل");
-      if(!data.created)return alert("این فایل از قبل وجود دارد.");
+      const data=await response.json(); if(!response.ok)return alert(data.error||"Could not create the file.");
+      if(!data.created)return alert("This file already exists.");
       const file={id:data.id,path:data.path,content:""}; files.push(file);
       const li=document.createElement("li");li.className="project-file-item";li.dataset.fileId=file.id;
       const name=document.createElement("button");name.type="button";name.className="file-name";name.textContent=file.path;li.append(name);
@@ -186,13 +317,14 @@ async function start() {
       }
     });
     await openFile(files[0]);
+    applyExecutionStatus(window.__activeRoomRun || null);
     window.addEventListener("beforeunload",()=>{
       if(active){active.stopped=true;clearTimeout(active.reconnectTimer);clearTimeout(active.saveTimer);active.binding.destroy();active.model?.dispose();active.doc.destroy();active.socket?.close();}
       monacoEditor.dispose();
     },{once:true});
   } catch(error) {
-    console.error(error); setConnection("disconnected","ویرایشگر بارگذاری نشد");
-    syncEl.textContent="خطا در آماده‌سازی Monaco یا Yjs";
+    console.error(error); setConnection("disconnected","Editor failed to load");
+    syncEl.textContent="Could not initialize Monaco or Yjs";
   }
 }
 

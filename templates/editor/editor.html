@@ -1,59 +1,79 @@
 {% load static %}
 <!doctype html>
-<html lang="fa" dir="rtl">
+<html lang="en" dir="ltr">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ room.name }} | ویرایشگر مشارکتی</title>
-  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <title>{{ room.name }} | Collaborative Editor</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}?v=4">
   <link rel="stylesheet" href="{% static 'vendor/collab.bundle.css' %}">
 </head>
 <body class="editor-page">
   <header class="topbar">
     <a class="brand" href="{% url 'dashboard' %}">⌘ <span>LocalCollab</span></a>
-    <div class="room-meta"><span class="live-dot"></span><span>اتاق:</span><strong>{{ room.name }}</strong><button type="button" class="button secondary small" id="copy-invite-link">کپی لینک دعوت</button></div>
-    <div style="display:flex;align-items:center;gap:16px"><span class="connection" id="connection-status">در حال اتصال…</span><a class="nav-link" href="{% url 'dashboard' %}">بازگشت به داشبورد</a></div>
+    <div class="room-meta"><span class="live-dot"></span><span>Room:</span><strong>{{ room.name }}</strong><button type="button" class="button secondary small" id="copy-invite-link">Copy Invite Link</button></div>
+    <div style="display:flex;align-items:center;gap:16px"><span class="connection" id="connection-status">Connecting…</span><a class="nav-link" href="{% url 'dashboard' %}">Dashboard</a></div>
   </header>
   <main class="workspace">
     <section class="editor-heading"><div><p class="eyebrow">SHARED WORKSPACE</p><h1>{{ room.name }}</h1></div>
-      <label class="language-control" for="language-select"><span>زبان:</span><select id="language-select" aria-label="انتخاب زبان برنامه‌نویسی">
+      <label class="language-control" for="language-select"><span>Language:</span><select id="language-select" aria-label="Select programming language">
         <option value="javascript">JavaScript</option><option value="python">Python</option><option value="typescript">TypeScript</option><option value="html">HTML</option><option value="css">CSS</option><option value="java">Java</option><option value="cpp">C++</option><option value="csharp">C#</option><option value="go">Go</option><option value="rust">Rust</option><option value="php">PHP</option><option value="ruby">Ruby</option><option value="sql">SQL</option><option value="shell">Shell</option><option value="yaml">YAML</option><option value="markdown">Markdown</option><option value="xml">XML</option>
       </select></label>
     </section>
     <div class="workspace-tools">
       <aside class="workspace-sidebar">
-        <section class="side-panel"><h3>فایل‌های پروژه</h3>
-          <form id="new-file-form" class="new-file-form"><input name="path" placeholder="مثلاً app.py" required><button class="button secondary small" type="submit">افزودن فایل</button></form>
+        <section class="side-panel"><h3>Project Files</h3>
+          <form id="new-file-form" class="new-file-form"><input name="path" placeholder="e.g. app.py" required><button class="button secondary small" type="submit">Add File</button></form>
           <ul id="project-file-list" class="project-file-list">
-            {% for file in files_json %}<li class="project-file-item" data-file-id="{{ file.id }}"><button type="button" class="file-name">{{ file.path }}</button><a class="file-download" href="{% url 'download_file' room.id file.id %}" title="دانلود">↓</a>{% if is_owner %}<button type="button" class="file-rename" data-file-id="{{ file.id }}" title="تغییر نام">✎</button><button type="button" class="file-delete" data-file-id="{{ file.id }}" title="حذف فایل">×</button>{% endif %}</li>{% endfor %}
+            {% for file in files_json %}<li class="project-file-item" data-file-id="{{ file.id }}"><button type="button" class="file-name">{{ file.path }}</button><a class="file-download" href="{% url 'download_file' room.id file.id %}" title="Download">↓</a>{% if is_owner %}<button type="button" class="file-rename" data-file-id="{{ file.id }}" title="Rename">✎</button><button type="button" class="file-delete" data-file-id="{{ file.id }}" title="Delete file">×</button>{% endif %}</li>{% endfor %}
           </ul>
-          <button type="button" class="button secondary small" id="download-current-file">دانلود فایل باز</button>
+          <button type="button" class="button secondary small" id="download-current-file">Download Open File</button>
         </section>
-        <section class="side-panel"><h3>اعضای اتاق</h3><ul id="room-member-list" class="member-list">
-          {% for member in room_members %}<li><span>{{ member.user.username }}</span>{% if is_owner and member.user_id != user.id %}<button type="button" class="member-remove" data-user-id="{{ member.user_id }}" data-ban="0">اخراج</button><button type="button" class="member-remove ban" data-user-id="{{ member.user_id }}" data-ban="1">مسدودسازی</button>{% endif %}</li>{% endfor %}
+        <section class="side-panel"><h3>Room Members</h3><ul id="room-member-list" class="member-list">
+          {% for member in room_members %}<li><span>{{ member.user.username }}</span>{% if is_owner and member.user_id != user.id %}<button type="button" class="member-remove" data-user-id="{{ member.user_id }}" data-ban="0">Remove</button><button type="button" class="member-remove ban" data-user-id="{{ member.user_id }}" data-ban="1">Ban</button>{% endif %}</li>{% endfor %}
         </ul></section>
-        {% if is_owner %}<section class="side-panel"><h3>کاربران مسدودشده</h3><ul class="member-list" id="banned-user-list"></ul></section>
-        <section class="side-panel"><h3>درخواست‌های ورود</h3><ul class="member-list" id="access-request-list">
-          {% for access_request in pending_requests %}<li><span>{{ access_request.user.username }}</span><form method="post" action="{% url 'review_access_request' room.id access_request.id %}">{% csrf_token %}<button class="approve-request" name="decision" value="approve">تأیید</button><button class="reject-request" name="decision" value="reject">رد</button></form></li>{% empty %}<li class="muted">درخواستی وجود ندارد.</li>{% endfor %}
+        {% if is_owner %}<section class="side-panel"><h3>Banned Users</h3><ul class="member-list" id="banned-user-list"></ul></section>
+        <section class="side-panel"><h3>Access Requests</h3><ul class="member-list" id="access-request-list">
+          {% for access_request in pending_requests %}<li><span>{{ access_request.user.username }}</span><form method="post" action="{% url 'review_access_request' room.id access_request.id %}">{% csrf_token %}<button class="approve-request" name="decision" value="approve">Approve</button><button class="reject-request" name="decision" value="reject">Reject</button></form></li>{% empty %}<li class="muted">No pending requests.</li>{% endfor %}
         </ul></section>{% endif %}
       </aside>
-      <div class="editor-main"><div id="editor" class="editor-surface" dir="ltr"></div><div class="statusbar"><span id="sync-status">آماده‌سازی ویرایشگر…</span><span>Yjs CRDT · Monaco Editor</span></div></div>
+      <div class="editor-main">
+        <div class="execution-toolbar">
+          <div class="execution-actions">
+            <button type="button" class="button primary" id="run-code-button" disabled><span aria-hidden="true">▶</span> Run</button>
+            <span id="execution-status" class="execution-status" role="status" aria-live="polite">Ready to run</span>
+          </div>
+          <span id="execution-owner" class="execution-owner"></span>
+        </div>
+        <div id="editor" class="editor-surface" dir="ltr"></div>
+        <div class="statusbar"><span id="sync-status">Preparing editor…</span><span>Yjs CRDT · Monaco Editor</span></div>
+        <section class="execution-panel" aria-label="Code execution">
+          <div class="execution-input">
+            <label for="stdin-input">Standard Input (stdin)</label>
+            <textarea id="stdin-input" rows="3" spellcheck="false" placeholder="Enter program input here..."></textarea>
+          </div>
+          <div class="execution-output">
+            <div class="execution-output-heading"><strong>Output</strong><span id="execution-meta"></span></div>
+            <pre id="execution-output" aria-live="polite">Run your code to see the output here.</pre>
+          </div>
+        </section>
+      </div>
     </div>
   </main>
   {{ files_json|json_script:"project-files-data" }}
-  <script>window.COLLAB_CONFIG={roomName:"{{ room.id|escapejs }}",monacoBase:"{% static 'vendor/monaco/vs' %}",collabBundle:"{% static 'vendor/collab.bundle.js' %}",roomId:"{{ room.id }}",isOwner:{{ is_owner|yesno:"true,false" }},files:JSON.parse(document.getElementById("project-files-data").textContent),websocketTemplate:"/ws/workspaces/{{ room.id }}/files/0/",urls:{createFile:"{% url 'create_file' room.id %}",roomInfo:"{% url 'room_info' room.id %}",removeMemberTemplate:"{% url 'remove_member' room.id 0 %}",reviewRequestTemplate:"{% url 'review_access_request' room.id 0 %}",saveFileTemplate:"{% url 'save_file_content' room.id 0 %}",deleteFileTemplate:"{% url 'delete_file' room.id 0 %}",renameFileTemplate:"{% url 'rename_file' room.id 0 %}",downloadFileTemplate:"{% url 'download_file' room.id 0 %}",unbanTemplate:"{% url 'unban_member' room.id 0 %}"}};</script>
+  <script>window.COLLAB_CONFIG={roomName:"{{ room.id|escapejs }}",monacoBase:"{% static 'vendor/monaco/vs' %}",collabBundle:"{% static 'vendor/collab.bundle.js' %}",roomId:"{{ room.id }}",isOwner:{{ is_owner|yesno:"true,false" }},files:JSON.parse(document.getElementById("project-files-data").textContent),websocketTemplate:"/ws/workspaces/{{ room.id }}/files/0/",urls:{createFile:"{% url 'create_file' room.id %}",roomInfo:"{% url 'room_info' room.id %}",runCode:"{% url 'run_code' room.id %}",removeMemberTemplate:"{% url 'remove_member' room.id 0 %}",reviewRequestTemplate:"{% url 'review_access_request' room.id 0 %}",saveFileTemplate:"{% url 'save_file_content' room.id 0 %}",deleteFileTemplate:"{% url 'delete_file' room.id 0 %}",renameFileTemplate:"{% url 'rename_file' room.id 0 %}",downloadFileTemplate:"{% url 'download_file' room.id 0 %}",unbanTemplate:"{% url 'unban_member' room.id 0 %}"}};</script>
   <form id="csrf-form" hidden>{% csrf_token %}</form>
 <script>
 const csrfToken=document.querySelector('#csrf-form [name=csrfmiddlewaretoken]')?.value||'';
-document.getElementById('copy-invite-link')?.addEventListener('click',async()=>{const url=location.href;try{await navigator.clipboard.writeText(url);alert('لینک دعوت کپی شد.')}catch{prompt('لینک دعوت:',url)}});
-async function refreshRoomInfo(){try{const r=await fetch(window.COLLAB_CONFIG.urls.roomInfo);if(!r.ok)return;const d=await r.json();
-const members=document.getElementById('room-member-list');if(members&&d.members){members.replaceChildren();d.members.forEach(m=>{const li=document.createElement('li'),n=document.createElement('span');n.textContent=m.user__username;li.append(n);if(window.COLLAB_CONFIG.isOwner&&m.user_id!=={{ user.id }}){[['0','اخراج'],['1','مسدودسازی']].forEach(([ban,label])=>{const b=document.createElement('button');b.type='button';b.className='member-remove'+(ban==='1'?' ban':'');b.dataset.userId=m.user_id;b.dataset.ban=ban;b.textContent=label;li.append(b);});}members.append(li);});}
-const req=document.getElementById('access-request-list');if(req&&d.pending_requests){req.replaceChildren();d.pending_requests.forEach(x=>{const li=document.createElement('li'),n=document.createElement('span'),f=document.createElement('form');n.textContent=x.user__username;f.method='post';f.action=window.COLLAB_CONFIG.urls.reviewRequestTemplate.replace('/0/','/'+x.id+'/');f.innerHTML='<input type="hidden" name="csrfmiddlewaretoken" value="'+csrfToken+'"><button name="decision" value="approve">تأیید</button><button name="decision" value="reject">رد</button>';li.append(n,f);req.append(li)});if(!d.pending_requests.length)req.textContent='درخواستی وجود ندارد.'}
-const banned=document.getElementById('banned-user-list');if(banned&&d.banned_users){banned.replaceChildren();d.banned_users.forEach(x=>{const li=document.createElement('li'),n=document.createElement('span'),b=document.createElement('button');n.textContent=x.user__username;b.textContent='رفع مسدودیت';b.dataset.userId=x.user_id;li.append(n,b);banned.append(li)});if(!d.banned_users.length)banned.textContent='کاربر مسدودشده‌ای وجود ندارد.'}
+document.getElementById('copy-invite-link')?.addEventListener('click',async()=>{const url=location.href;try{await navigator.clipboard.writeText(url);alert('Invite link copied.')}catch{prompt('Invite link:',url)}});
+async function refreshRoomInfo(){try{const r=await fetch(window.COLLAB_CONFIG.urls.roomInfo);if(!r.ok)return;const d=await r.json();window.__activeRoomRun=d.active_run||null;if(window.applyExecutionStatus)window.applyExecutionStatus(d.active_run);
+const members=document.getElementById('room-member-list');if(members&&d.members){members.replaceChildren();d.members.forEach(m=>{const li=document.createElement('li'),n=document.createElement('span');n.textContent=m.user__username;li.append(n);if(window.COLLAB_CONFIG.isOwner&&m.user_id!=={{ user.id }}){[['0','Remove'],['1','Ban']].forEach(([ban,label])=>{const b=document.createElement('button');b.type='button';b.className='member-remove'+(ban==='1'?' ban':'');b.dataset.userId=m.user_id;b.dataset.ban=ban;b.textContent=label;li.append(b);});}members.append(li);});}
+const req=document.getElementById('access-request-list');if(req&&d.pending_requests){req.replaceChildren();d.pending_requests.forEach(x=>{const li=document.createElement('li'),n=document.createElement('span'),f=document.createElement('form');n.textContent=x.user__username;f.method='post';f.action=window.COLLAB_CONFIG.urls.reviewRequestTemplate.replace('/0/','/'+x.id+'/');f.innerHTML='<input type="hidden" name="csrfmiddlewaretoken" value="'+csrfToken+'"><button name="decision" value="approve">Approve</button><button name="decision" value="reject">Reject</button>';li.append(n,f);req.append(li)});if(!d.pending_requests.length)req.textContent='No pending requests.'}
+const banned=document.getElementById('banned-user-list');if(banned&&d.banned_users){banned.replaceChildren();d.banned_users.forEach(x=>{const li=document.createElement('li'),n=document.createElement('span'),b=document.createElement('button');n.textContent=x.user__username;b.textContent='Unban';b.dataset.userId=x.user_id;li.append(n,b);banned.append(li)});if(!d.banned_users.length)banned.textContent='No banned users.'}
 }catch(e){console.warn(e)}}
 refreshRoomInfo();setInterval(refreshRoomInfo,5000);
-document.getElementById('room-member-list')?.addEventListener('click',async e=>{const b=e.target.closest('.member-remove');if(!b)return;const u=window.COLLAB_CONFIG.urls.removeMemberTemplate.replace('/0/','/'+b.dataset.userId+'/');b.disabled=true;const r=await fetch(u,{method:'POST',headers:{'X-CSRFToken':csrfToken},body:new URLSearchParams({ban:b.dataset.ban,csrfmiddlewaretoken:csrfToken})});const result=await r.json();if(!r.ok){b.disabled=false;return alert(result.error||'عملیات ناموفق بود');}await refreshRoomInfo()});
-document.getElementById('banned-user-list')?.addEventListener('click',async e=>{const b=e.target.closest('button[data-user-id]');if(!b)return;const u=window.COLLAB_CONFIG.urls.unbanTemplate.replace('/0/','/'+b.dataset.userId+'/');const r=await fetch(u,{method:'POST',headers:{'X-CSRFToken':csrfToken},body:new URLSearchParams({csrfmiddlewaretoken:csrfToken})});if(!r.ok)return alert('رفع مسدودیت ناموفق بود');refreshRoomInfo()});
+document.getElementById('room-member-list')?.addEventListener('click',async e=>{const b=e.target.closest('.member-remove');if(!b)return;const u=window.COLLAB_CONFIG.urls.removeMemberTemplate.replace('/0/','/'+b.dataset.userId+'/');b.disabled=true;const r=await fetch(u,{method:'POST',headers:{'X-CSRFToken':csrfToken},body:new URLSearchParams({ban:b.dataset.ban,csrfmiddlewaretoken:csrfToken})});const result=await r.json();if(!r.ok){b.disabled=false;return alert(result.error||'The operation failed.');}await refreshRoomInfo()});
+document.getElementById('banned-user-list')?.addEventListener('click',async e=>{const b=e.target.closest('button[data-user-id]');if(!b)return;const u=window.COLLAB_CONFIG.urls.unbanTemplate.replace('/0/','/'+b.dataset.userId+'/');const r=await fetch(u,{method:'POST',headers:{'X-CSRFToken':csrfToken},body:new URLSearchParams({csrfmiddlewaretoken:csrfToken})});if(!r.ok)return alert('Could not remove the ban.');refreshRoomInfo()});
 </script>
-<script type="module" src="{% static 'js/editor.js' %}?v=3"></script>
+<script type="module" src="{% static 'js/editor.js' %}?v=4"></script>
 </body>
 </html>

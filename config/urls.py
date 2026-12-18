@@ -7,4 +7,5 @@ urlpatterns = [
     path("accounts/", include("accounts.urls")),
     path("", workspace_views.dashboard, name="home"),
     path("", include("workspaces.urls")),
+    path("api/execution/", include("execution.urls")),
 ]

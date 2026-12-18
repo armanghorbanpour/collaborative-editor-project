@@ -21,6 +21,7 @@ INSTALLED_APPS = [
     "accounts",
     "workspaces",
     "collaboration",
+    "execution",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -57,6 +58,9 @@ DATABASES = {
         "CONN_MAX_AGE": 60,
     }
 }
+EXECUTION_PROVIDER = os.getenv("EXECUTION_PROVIDER", "onlinecompiler").strip().lower()
+ONLINECOMPILER_API_KEY = os.getenv("ONLINECOMPILER_API_KEY", "")
+
 CHANNEL_LAYERS = {
     "default": {
         "BACKEND": "channels.layers.InMemoryChannelLayer",
@@ -66,7 +70,7 @@ CHANNEL_LAYERS = {
 # For multiple ASGI worker processes, configure Redis and switch to channels_redis.core.RedisChannelLayer.
 
 AUTH_PASSWORD_VALIDATORS = []
-LANGUAGE_CODE = "fa"
+LANGUAGE_CODE = "en-us"
 TIME_ZONE = "Asia/Tehran"
 USE_I18N = True
 USE_TZ = True

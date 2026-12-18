@@ -1,3 +1,5 @@
+import json
+
 from channels.generic.websocket import AsyncWebsocketConsumer
 from channels.db import database_sync_to_async
 from workspaces.models import Room, RoomMember, RoomBan, ProjectFile, YUpdate
@@ -11,8 +13,10 @@ class RoomConsumer(AsyncWebsocketConsumer):
             await self.close(code=4403)
             return
         self.group_name = f"workspace_{self.room_id.replace('-', '')}_file_{self.file_id}"
+        self.room_group_name = f"workspace_{self.room_id.replace('-', '')}_room"
         self.user_group_name = f"workspace_{self.room_id.replace('-', '')}_user_{user.id}"
         await self.channel_layer.group_add(self.group_name, self.channel_name)
+        await self.channel_layer.group_add(self.room_group_name, self.channel_name)
         await self.channel_layer.group_add(self.user_group_name, self.channel_name)
         await self.accept()
         for update in await self.load_updates():
@@ -23,6 +27,8 @@ class RoomConsumer(AsyncWebsocketConsumer):
             await self.channel_layer.group_discard(self.group_name, self.channel_name)
         if hasattr(self, "user_group_name"):
             await self.channel_layer.group_discard(self.user_group_name, self.channel_name)
+        if hasattr(self, "room_group_name"):
+            await self.channel_layer.group_discard(self.room_group_name, self.channel_name)
 
     async def receive(self, text_data=None, bytes_data=None):
         if not bytes_data:
@@ -32,6 +38,9 @@ class RoomConsumer(AsyncWebsocketConsumer):
 
     async def document_update(self, event):
         await self.send(bytes_data=event["payload"])
+
+    async def room_event(self, event):
+        await self.send(text_data=json.dumps(event["payload"]))
 
     async def force_disconnect(self, event):
         await self.close(code=4403)

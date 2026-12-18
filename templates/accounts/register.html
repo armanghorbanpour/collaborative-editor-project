@@ -1,16 +1,16 @@
 {% extends "base.html" %}
-{% block title %}ثبت‌نام | هم‌کدنویسی{% endblock %}
+{% block title %}Sign Up | Collaborative Editor{% endblock %}
 {% block content %}
 <section class="auth-card">
-  <div class="eyebrow">CREATE ACCOUNT</div><h1>ساخت حساب کاربری</h1>
-  <p class="muted">یک حساب محلی برای ورود به اتاق‌های کدنویسی بسازید.</p>
+  <div class="eyebrow">CREATE ACCOUNT</div><h1>Create an account</h1>
+  <p class="muted">Create a local account to access collaborative coding rooms.</p>
   <form method="post">{% csrf_token %}
     {% for field in form %}
       <label>{{ field.label }}</label>{{ field }}
       {% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}
     {% endfor %}
-    <button class="button primary full" type="submit">ثبت‌نام</button>
+    <button class="button primary full" type="submit">Create Account</button>
   </form>
-  <p class="auth-foot">قبلاً ثبت‌نام کرده‌اید؟ <a href="{% url 'login' %}">وارد شوید</a></p>
+  <p class="auth-foot">Already have an account? <a href="{% url 'login' %}">Log in</a></p>
 </section>
 {% endblock %}

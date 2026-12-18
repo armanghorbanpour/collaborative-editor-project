@@ -78,6 +78,33 @@ communication, and browser-based code editors.
 -   Dashboard for accessing rooms and managing workspaces.
 -   Room membership and access are checked by the server.
 
+
+
+### Online Code Execution
+
+The editor can run the active file through a provider-based execution service. The initial provider is OnlineCompiler.io and all API requests are sent from Django; the API key is never exposed to the browser.
+
+- Supported languages: JavaScript, Python, TypeScript, Java, C++, C#, Go, Rust, PHP, Ruby, SQL, and Bash.
+- HTML, CSS, YAML, Markdown, and XML remain editable but are not executable through this provider.
+- The active file is executed from its current Yjs document state, including edits that have not yet been saved to the database.
+- Standard input, standard output, standard error, exit code, execution time, and memory usage are shown in the shared room output panel when the provider returns them.
+- Execution status and results are broadcast to all connected room members through the existing Django Channels WebSocket connection.
+- Only one execution can be active in a room at a time. The Run button is disabled for all connected room members until the request finishes.
+- The provider interface is isolated from the editor and room logic so another provider can be added later.
+
+Configure the provider in `.env`:
+
+```env
+EXECUTION_PROVIDER=onlinecompiler
+ONLINECOMPILER_API_KEY=your-api-key
+```
+
+Get an API-type key from the OnlineCompiler API Keys page. Do not use a WebSocket key, and never commit `.env` or expose the key in frontend code. The integration uses the synchronous REST endpoint `POST https://api.onlinecompiler.io/api/run-code-sync/`.
+
+The application does not impose its own execution time, memory, or run-count quotas for this external provider. Request validation follows the provider's documented request limits (100 KB of source code and 5 MB of standard input). The provider controls execution quotas and sandbox resources.
+
+**Current single-process limitation:** the room execution lock is held in process memory, and the project still uses `InMemoryChannelLayer`. This matches the current local single-process setup and does not require Redis or Celery. Do not run multiple ASGI worker processes and expect a shared room lock or cross-process WebSocket broadcasts. A multi-process deployment will need a shared channel layer and shared atomic lock storage, such as Redis.
+
 ## Technology Stack
 
 | Technology | Purpose |
@@ -398,6 +425,7 @@ accordingly.
 ------------------------------------------------------------------------
 
 <div align="center">
+
 **Built with Python, Django, Monaco Editor, and Yjs.**
 
 If you find this project useful, consider giving the repository a ⭐

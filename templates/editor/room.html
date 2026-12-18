@@ -1,24 +1,24 @@
 {% load static %}
 <!doctype html>
-<html lang="fa" dir="rtl">
+<html lang="en" dir="ltr">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>اتاق {{ room_name }} | ویرایشگر مشارکتی</title>
+  <title>{{ room_name }} | Collaborative Editor</title>
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
   <link rel="stylesheet" href="{% static 'vendor/collab.bundle.css' %}">
 </head>
 <body class="editor-page">
   <header class="topbar">
     <a class="brand" href="/">⌘ <span>LocalCollab</span></a>
-    <div class="room-meta"><span class="live-dot"></span><span>اتاق:</span><strong>{{ room_name }}</strong></div>
-    <div class="connection" id="connection-status">در حال اتصال…</div>
+    <div class="room-meta"><span class="live-dot"></span><span>Room:</span><strong>{{ room_name }}</strong></div>
+    <div class="connection" id="connection-status">Connecting…</div>
   </header>
   <main class="workspace">
     <section class="editor-heading">
       <div><p class="eyebrow">SHARED WORKSPACE</p><h1>{{ room_name }}</h1></div>
       <label class="language-control" for="language-select">
-        <span>زبان:</span>
-        <select id="language-select" aria-label="انتخاب زبان برنامه‌نویسی">
+        <span>Language:</span>
+        <select id="language-select" aria-label="Select programming language">
           <option value="javascript">JavaScript</option>
           <option value="python">Python</option>
           <option value="typescript">TypeScript</option>
@@ -40,7 +40,7 @@
       </label>
     </section>
     <div id="editor" class="editor-surface" dir="ltr"></div>
-    <div class="statusbar"><span id="sync-status">آماده‌سازی ویرایشگر…</span><span>Yjs CRDT · Monaco Editor</span></div>
+    <div class="statusbar"><span id="sync-status">Preparing editor…</span><span>Yjs CRDT · Monaco Editor</span></div>
   </main>
   <script>
     window.COLLAB_CONFIG = {

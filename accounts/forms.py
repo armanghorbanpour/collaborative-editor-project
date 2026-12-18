@@ -3,8 +3,8 @@ from django.contrib.auth.models import User
 from django.contrib.auth.forms import AuthenticationForm
 
 class RegisterForm(forms.ModelForm):
-    password1 = forms.CharField(label="گذرواژه", widget=forms.PasswordInput)
-    password2 = forms.CharField(label="تکرار گذرواژه", widget=forms.PasswordInput)
+    password1 = forms.CharField(label="Password", widget=forms.PasswordInput)
+    password2 = forms.CharField(label="Confirm password", widget=forms.PasswordInput)
 
     class Meta:
         model = User
@@ -14,7 +14,7 @@ class RegisterForm(forms.ModelForm):
         p1 = self.cleaned_data.get("password1")
         p2 = self.cleaned_data.get("password2")
         if p1 and p2 and p1 != p2:
-            raise forms.ValidationError("گذرواژه‌ها یکسان نیستند.")
+            raise forms.ValidationError("The passwords do not match.")
         return p2
 
     def save(self, commit=True):
